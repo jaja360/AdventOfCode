@@ -55,7 +55,7 @@ int main() {
     // Find suitable empty block
     for(size_t i = 0; i < size(emptyBlocks); ++i) {
       auto& [eoffset, esize] = emptyBlocks[i];
-      if(foffset < eoffset) continue;
+      if(foffset < eoffset) break;
       if(esize >= fsize) {
         // Move file to empty block
         for(long k = 0; k < fsize; ++k) {
