@@ -18,7 +18,7 @@ int iterRolls(Matrix<char>& m, bool updateMatrix = true) {
       for (int k = 0; k < 8; ++k) {
         const int ni = i + di[k];
         const int nj = j + dj[k];
-        const bool in_bounds = (ni >= 1 && ni <= n && nj >= 1 && nj <= n);
+        const bool in_bounds = ((ni >= 1) & (ni <= n) & (nj >= 1) & (nj <= n));
         count += in_bounds ? (m(ni, nj) == '@') : 0;
       }
 
