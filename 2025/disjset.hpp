@@ -34,7 +34,7 @@ class DisjointSet {
       if (parent[i] == -1)
         sizes.push_back(size[i]);
     return sizes;
-}
+  }
 
  private:
   std::vector<int> parent;
