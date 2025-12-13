@@ -131,9 +131,12 @@ class Matrix {
   }
 
   friend std::istream& operator>>(std::istream& in, Matrix& m) {
-    in >> m.nLines >> m.nCols;
-    if (m.a != nullptr) delete[] m.a;
-    m.a = new T[m.nLines * m.nCols]();
+    if (m.nLines == 0 && m.nCols == 0)
+      in >> m.nLines >> m.nCols;
+    else {
+      if (m.a != nullptr) delete[] m.a;
+      m.a = new T[m.nLines * m.nCols]();
+    }
 
     for (size_t i = 1; i <= m.nLines; ++i) {
       for (size_t j = 1; j <= m.nCols; ++j) {
