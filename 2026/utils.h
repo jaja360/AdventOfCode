@@ -2,8 +2,39 @@
 #define UTILS_H
 
 #include <cstdint>
-#include <cmath>
 #include <array>
+#include <charconv>
+#include <string_view>
+
+inline uint64_t to_int(std::string_view s) {
+  uint64_t value = 0;
+  std::from_chars(s.data(), s.data() + s.size(), value);
+  return value;
+}
+
+inline uint64_t to_octal(uint64_t num) {
+  uint64_t result = 0;
+  uint64_t factor = 1;
+  while (num > 0) {
+    result += (num % 8) * factor;
+    num /= 8;
+    factor *= 10;
+  }
+  return result;
+}
+
+inline uint64_t replace_digits(uint64_t num, uint64_t a, uint64_t b) {
+  uint64_t result = 0;
+  uint64_t factor = 1;
+  do {
+    uint64_t digit = num % 10;
+    if (digit == a) digit = b;
+    result += digit * factor;
+    num /= 10;
+    factor *= 10;
+  } while (num > 0);
+  return result;
+}
 
 template <uint16_t K>
 constexpr uint64_t pow10() {
@@ -16,7 +47,7 @@ template <std::size_t... I>
 constexpr auto make_pow10_table(std::index_sequence<I...>) {
   return std::array<uint64_t, sizeof...(I)>{ pow10<I>()... };
 }
-constexpr auto POW10 = make_pow10_table(std::make_index_sequence<20>{});
+inline constexpr auto POW10 = make_pow10_table(std::make_index_sequence<20>{});
 
 inline int int_log2_64(uint64_t x) {
   return 63 - std::countl_zero(x | 1);
