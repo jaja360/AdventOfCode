@@ -47,9 +47,6 @@ Button parse_button(string_view s) {
 }
 
 int main() {
-  ios_base::sync_with_stdio(false);
-  cin.tie(nullptr);
-
   vector<Button> buttons;
   for(string op; cin >> op;) buttons.push_back(parse_button(op));
 

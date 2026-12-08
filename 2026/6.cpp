@@ -35,9 +35,6 @@ Point transform(Point p, bool swap_xy, bool flip_x, bool flip_y) {
 }
 
 int main() {
-  ios_base::sync_with_stdio(false);
-  cin.tie(nullptr);
-
   vector<inplace_vector<int, 4>> edges;
   for(string line; getline(cin, line);) {
     if (line == "---")

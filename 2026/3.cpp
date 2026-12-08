@@ -4,9 +4,6 @@ using namespace std;
 constexpr int N = 141;
 
 int main() {
-  ios_base::sync_with_stdio(false);
-  cin.tie(nullptr);
-
   std::array<std::bitset<N>, N> grid;
   for(int i = 0; i < N; ++i) {
     string line;

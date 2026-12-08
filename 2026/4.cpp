@@ -25,15 +25,12 @@ int min_period(string_view s) {
 }
 
 int main() {
-  ios_base::sync_with_stdio(false);
-  cin.tie(nullptr);
-
-  // int total = 0;
-  // for(string line; getline(cin, line);)
-  //   total += min_period(line);
-  // cout << "part 1: " << total << endl;
-
+  int total = 0;
   string cmd;
-  for(string line; getline(cin, line);) cmd += line;
+  for(string line; getline(cin, line);) {
+    total += min_period(line);
+    cmd += line;
+  }
+  cout << "part 1: " << total << endl;
   cout << "part 2: " << min_period(cmd) << endl;
 }

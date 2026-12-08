@@ -12,13 +12,6 @@ constexpr auto d = [] {
   return table;
 }();
 
-constexpr auto previous = [] {
-  array<char, N> table{};
-  for (int i = 0; i < 6; ++i)
-    table[colors[i] - 'b'] = colors[(i + 5) % 6];
-  return table;
-}();
-
 int main() {
   // part 1
   // int total = 0;
