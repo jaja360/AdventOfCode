@@ -6,6 +6,8 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <sstream>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -36,6 +38,7 @@ class Matrix {
   size_t getNbCols() const;
 
   Matrix t() const;  // Trace
+  // Extract inclusive zero-based coordinates.
   Matrix sub(size_t startLine, size_t startCol, size_t endLine,
              size_t endCol) const;
   Matrix residualMatrix(size_t line, size_t col) const;
@@ -44,8 +47,8 @@ class Matrix {
   Matrix augment() const;
   void exportToFile(const std::string& filename) const;
 
-  Matrix addLine(size_t pos = 1, const T& value = T()) const;
-  Matrix addColumn(size_t pos = 1, const T& value = T()) const;
+  Matrix addLine(size_t pos = 0, const T& value = T()) const;
+  Matrix addColumn(size_t pos = 0, const T& value = T()) const;
   Matrix rmFstColumn() const;
 
   void setElemAllCells(const T& elem);
@@ -122,29 +125,50 @@ class Matrix {
   }
 
   friend std::ostream& operator<<(std::ostream& out, const Matrix& m) {
-    out << m.nLines << ' ' << m.nCols << '\n';
-    for (size_t i = 1; i <= m.nLines; ++i) {
-      for (size_t j = 1; j <= m.nCols; ++j) out << m(i, j) << ' ';
+    for (size_t i = 0; i < m.nLines; ++i) {
+      for (size_t j = 0; j < m.nCols; ++j) out << m(i, j) << ' ';
       out << '\n';
     }
     return out << std::flush;
   }
 
+  // Skip leading blank lines, then read one matrix up to a blank line or EOF.
   friend std::istream& operator>>(std::istream& in, Matrix& m) {
-    if (m.nLines == 0 && m.nCols == 0)
-      in >> m.nLines >> m.nCols;
-    else {
-      if (m.a != nullptr) delete[] m.a;
-      m.a = new T[m.nLines * m.nCols]();
+    const auto fail = [&in]() -> std::istream& {
+      in.setstate(std::ios::failbit);
+      return in;
+    };
+
+    size_t nLines = 0, nCols = 0;
+    std::vector<T> values;
+    std::string line;
+    // Detect EOF without making the last successful extraction fail.
+    while (!in.eof() && in.peek() != std::istream::traits_type::eof()) {
+      if (!std::getline(in, line)) return in;
+      std::istringstream row(line);
+      row.imbue(in.getloc());
+      row.flags(in.flags());
+
+      const size_t rowStart = values.size();
+      while (row >> std::ws && !row.eof()) {
+        T value{};
+        if (!(row >> value)) return fail();
+        values.push_back(std::move(value));
+      }
+
+      const size_t cols = values.size() - rowStart;
+      if (cols == 0) {
+        if (nLines != 0) break;
+        continue;
+      }
+      if (nLines == 0) nCols = cols;
+      else if (cols != nCols) return fail();
+      ++nLines;
     }
 
-    for (size_t i = 1; i <= m.nLines; ++i) {
-      for (size_t j = 1; j <= m.nCols; ++j) {
-        T t;
-        in >> t;
-        m(i, j) = t;
-      }
-    }
+    if (!in) return in;
+    if (nLines == 0) return fail();
+    m = Matrix(nLines, nCols, values);
     return in;
   }
 
@@ -152,18 +176,18 @@ class Matrix {
     static_assert(isNumeric<T>, "T must be numeric");
     assert(m.nLines == m.nCols && "The matrix must be square");
     T somme = 0;
-    for (size_t i = 1; i <= m.nLines; ++i) somme += m(i, i);
+    for (size_t i = 0; i < m.nLines; ++i) somme += m(i, i);
     return somme;
   }
 
   friend T det(const Matrix& m) {
     static_assert(isNumeric<T>, "T must be numeric");
     assert(m.nLines == m.nCols && "The matrix must be square");
-    if (m.nLines == 1) return m(1, 1);
-    if (m.nLines == 2) return m(1, 1) * m(2, 2) - m(1, 2) * m(2, 1);
+    if (m.nLines == 1) return m(0, 0);
+    if (m.nLines == 2) return m(0, 0) * m(1, 1) - m(0, 1) * m(1, 0);
     T d = 0.0;
-    for (size_t i = 1; i <= m.nLines; ++i)
-      d += m(i, 1) * pow(-1, i + 1) * det(m.residualMatrix(i, 1));
+    for (size_t i = 0; i < m.nLines; ++i)
+      d += m(i, 0) * pow(-1, i) * det(m.residualMatrix(i, 0));
     return d;
   }
 
@@ -171,8 +195,8 @@ class Matrix {
     static_assert(isNumeric<T>, "T must be numeric");
     assert(m.nLines == m.nCols && "The matrix must be square");
     Matrix comatrice(m.nLines, m.nCols);
-    for (size_t i = 1; i <= m.nLines; ++i)
-      for (size_t j = 1; j <= m.nCols; ++j)
+    for (size_t i = 0; i < m.nLines; ++i)
+      for (size_t j = 0; j < m.nCols; ++j)
         comatrice(i, j) = pow(-1, i + j) * det(m.residualMatrix(i, j));
     return comatrice;
   }
@@ -218,7 +242,7 @@ Matrix<T>::Matrix(size_t _nLines, size_t _nCols, const std::vector<T>& vec)
 }
 
 template<typename T>
-Matrix<T>::Matrix(const std::string& filename) {
+Matrix<T>::Matrix(const std::string& filename) : Matrix() {
   std::ifstream file(filename);
   assert(file.is_open() && "The file could not be opened");
   file >> (*this);
@@ -232,13 +256,13 @@ Matrix<T>::Matrix(const std::vector<std::vector<T>>& elems) {
   a = new T[nLines * nCols];
   for (size_t i = 0; i < nLines; ++i)
     for (size_t j = 0; j < nCols; ++j)
-      (*this)(i + 1, j + 1) = elems[i][j];
+      (*this)(i, j) = elems[i][j];
 }
 
 template<typename T>
 Matrix<T> Matrix<T>::createIdentity(size_t order) {
   Matrix m(order, order);
-  for (size_t i = 1; i <= order; ++i) m(i, i) = 1;
+  for (size_t i = 0; i < order; ++i) m(i, i) = 1;
   return m;
 }
 
@@ -295,9 +319,10 @@ size_t Matrix<T>::getNbCols() const {
 
 template<typename T>
 Matrix<T> Matrix<T>::addLine(size_t pos, const T& value) const {
+  assert(pos <= nLines);
   Matrix m(nLines + 1, nCols);
-  for (size_t i = 1; i <= nLines + 1; ++i)
-    for (size_t j = 1; j <= nCols; ++j)
+  for (size_t i = 0; i < nLines + 1; ++i)
+    for (size_t j = 0; j < nCols; ++j)
       if (i == pos)
         m(i, j) = value;
       else
@@ -307,9 +332,10 @@ Matrix<T> Matrix<T>::addLine(size_t pos, const T& value) const {
 
 template<typename T>
 Matrix<T> Matrix<T>::addColumn(size_t pos, const T& value) const {
+  assert(pos <= nCols);
   Matrix m(nLines, nCols + 1);
-  for (size_t i = 1; i <= nLines; ++i)
-    for (size_t j = 1; j <= nCols + 1; ++j)
+  for (size_t i = 0; i < nLines; ++i)
+    for (size_t j = 0; j < nCols + 1; ++j)
       if (j == pos)
         m(i, j) = value;
       else
@@ -319,27 +345,31 @@ Matrix<T> Matrix<T>::addColumn(size_t pos, const T& value) const {
 
 template<typename T>
 Matrix<T> Matrix<T>::rmFstColumn() const {
-  return sub(1, 2, nLines, nCols);
+  if (nCols <= 1) return Matrix(nLines, 0);
+  if (nLines == 0) return Matrix(0, nCols - 1);
+  return sub(0, 1, nLines - 1, nCols - 1);
 }
 
 template<typename T>
 Matrix<T> Matrix<T>::t() const {
   static_assert(isNumeric<T>, "T must be numeric");
   Matrix m(nCols, nLines);
-  for (size_t i = 1; i <= nLines; ++i)
-    for (size_t j = 1; j <= nCols; ++j) m(j, i) = (*this)(i, j);
+  for (size_t i = 0; i < nLines; ++i)
+    for (size_t j = 0; j < nCols; ++j) m(j, i) = (*this)(i, j);
   return m;
 }
 
 template<typename T>
 Matrix<T> Matrix<T>::sub(size_t startLine, size_t startCol, size_t endLine,
                          size_t endCol) const {
-  size_t curLine = 1;
+  assert(startLine <= endLine && endLine < nLines && startCol <= endCol &&
+         endCol < nCols);
+  size_t curLine = 0;
   size_t curCol = 0;
   Matrix subMat(endLine - startLine + 1, endCol - startCol + 1);
   for (size_t lig = startLine; lig <= endLine; ++lig, ++curLine) {
     for (size_t col = startCol; col <= endCol; ++col)
-      subMat(curLine, ++curCol) = (*this)(lig, col);
+      subMat(curLine, curCol++) = (*this)(lig, col);
     curCol = 0;
   }
   return subMat;
@@ -350,9 +380,9 @@ Matrix<T> Matrix<T>::rightAppend(const Matrix& m) const {
   assert(nLines == m.nLines
          && "The two matrices must have the same number of lines");
   Matrix n(nLines, nCols + m.nCols);
-  for (size_t i = 1; i <= n.nLines; ++i)
-    for (size_t j = 1; j <= n.nCols; ++j)
-      n(i, j) = j <= nCols ? (*this)(i, j) : m(i, j - nCols);
+  for (size_t i = 0; i < n.nLines; ++i)
+    for (size_t j = 0; j < n.nCols; ++j)
+      n(i, j) = j < nCols ? (*this)(i, j) : m(i, j - nCols);
   return n;
 }
 
@@ -363,64 +393,65 @@ Matrix<T> Matrix<T>::augment() const {
 
 template<typename T>
 void Matrix<T>::setElemAllCells(const T& elem) {
-  for (size_t i = 1; i <= nLines; ++i)
-    for (size_t j = 1; j <= nCols; ++j) (*this)(i, j) = elem;
+  for (size_t i = 0; i < nLines; ++i)
+    for (size_t j = 0; j < nCols; ++j) (*this)(i, j) = elem;
 }
 
 template<typename T>
 void Matrix<T>::map(std::function<T(T)> fct) {
-  for (size_t i = 1; i <= nLines; ++i)
-    for (size_t j = 1; j <= nCols; ++j) (*this)(i, j) = fct((*this)(i, j));
+  for (size_t i = 0; i < nLines; ++i)
+    for (size_t j = 0; j < nCols; ++j) (*this)(i, j) = fct((*this)(i, j));
 }
 
 template<typename T>
 void Matrix<T>::multiplyLine(size_t i, T k) {
   static_assert(isNumeric<T>, "T must be numeric");
-  for (size_t j = 1; j <= nCols; ++j) (*this)(i, j) *= k;
+  assert(i < nLines);
+  for (size_t j = 0; j < nCols; ++j) (*this)(i, j) *= k;
 }
 
 template<typename T>
 void Matrix<T>::multiplyColumn(size_t j, T k) {
   static_assert(isNumeric<T>, "T must be numeric");
-  for (size_t i = 1; i <= nLines; ++i) (*this)(i, j) *= k;
+  assert(j < nCols);
+  for (size_t i = 0; i < nLines; ++i) (*this)(i, j) *= k;
 }
 
 template<typename T>
 void Matrix<T>::swapLines(size_t i1, size_t i2) {
   if (i1 == i2) return;
-  for (size_t j = 1; j <= nCols; ++j) std::swap((*this)(i1, j), (*this)(i2, j));
+  assert(i1 < nLines && i2 < nLines);
+  for (size_t j = 0; j < nCols; ++j) std::swap((*this)(i1, j), (*this)(i2, j));
 }
 
 template<typename T>
 void Matrix<T>::addLineAToLineB(size_t A, size_t B, T k) {
   static_assert(isNumeric<T>, "T must be numeric");
-  for (size_t j = 1; j <= nCols; ++j) (*this)(B, j) += k * (*this)(A, j);
+  assert(A < nLines && B < nLines);
+  for (size_t j = 0; j < nCols; ++j) (*this)(B, j) += k * (*this)(A, j);
 }
 
 template<typename T>
 void Matrix<T>::toEchelonForm() {
   static_assert(isNumeric<T>, "T must be numeric");
   size_t iPivot = 0;
-  size_t jPivot = 0;
-  while (++iPivot <= nLines && ++jPivot <= nCols) {
+  for (size_t jPivot = 0; jPivot < nCols && iPivot < nLines; ++jPivot) {
     size_t iMax = findPivot(iPivot, jPivot);
-    if ((*this)(iMax, jPivot) == 0) {
-      ++jPivot;
-      continue;
-    }
+    if ((*this)(iMax, jPivot) == 0) continue;
     swapLines(iMax, iPivot);
-    for (size_t i = iPivot + 1; i <= nLines; ++i) {
+    for (size_t i = iPivot + 1; i < nLines; ++i) {
       T k = (*this)(i, jPivot) / (*this)(iPivot, jPivot);
       addLineAToLineB(iPivot, i, -k);
     }
+    ++iPivot;
   }
 }
 
 template<typename T>
 size_t Matrix<T>::findPivot(size_t iPivot, size_t jPivot) const {
-  T max = std::numeric_limits<T>::min();
-  size_t iMax = 0;
-  for (size_t i = iPivot; i <= nLines; ++i)
+  T max = 0;
+  size_t iMax = iPivot;
+  for (size_t i = iPivot; i < nLines; ++i)
     if (std::abs((*this)(i, jPivot)) > max) {
       max = std::abs((*this)(i, jPivot));
       iMax = i;
@@ -442,30 +473,30 @@ void Matrix<T>::populate(const Iterable& span) {
 
 template<typename T>
 const T& Matrix<T>::operator()(size_t i) const {
-  assert((nLines == 1 || nCols == 1) && (i >= 1) && (i <= nLines * nCols)
+  assert((nLines == 1 || nCols == 1) && i < nLines * nCols
          && "The row and/or column index is not valid");
-  return a[i - 1];
+  return a[i];
 }
 
 template<typename T>
 T& Matrix<T>::operator()(size_t i) {
-  assert((nLines == 1 || nCols == 1) && (i >= 1) && (i <= nLines * nCols)
+  assert((nLines == 1 || nCols == 1) && i < nLines * nCols
          && "The row and/or column index is not valid");
-  return a[i - 1];
+  return a[i];
 }
 
 template<typename T>
 const T& Matrix<T>::operator()(size_t i, size_t j) const {
-  assert(i >= 1 && i <= nLines && j >= 1 && j <= nCols
+  assert(i < nLines && j < nCols
          && "The row and/or column index is not valid");
-  return a[(i - 1) * nCols + (j - 1)];
+  return a[i * nCols + j];
 }
 
 template<typename T>
 T& Matrix<T>::operator()(size_t i, size_t j) {
-  assert(i >= 1 && i <= nLines && j >= 1 && j <= nCols
+  assert(i < nLines && j < nCols
          && "The row and/or column index is not valid");
-  return a[(i - 1) * nCols + (j - 1)];
+  return a[i * nCols + j];
 }
 
 template<typename T>
@@ -480,8 +511,8 @@ Matrix<T> Matrix<T>::operator+(const Matrix& b) const {
   assert(b.nLines == nLines && b.nCols == nCols
          && "The size of the two matrices must be the same");
   Matrix c(nLines, nCols);
-  for (size_t i = 1; i <= b.nLines; ++i)
-    for (size_t j = 1; j <= b.nCols; ++j) c(i, j) = (*this)(i, j) + b(i, j);
+  for (size_t i = 0; i < b.nLines; ++i)
+    for (size_t j = 0; j < b.nCols; ++j) c(i, j) = (*this)(i, j) + b(i, j);
   return c;
 }
 
@@ -537,15 +568,15 @@ Matrix<T> Matrix<T>::operator*(const Matrix& b) const {
   assert(nCols == b.nLines
          && "#columns of first matrix must be equal to #rows of other matrix");
   Matrix c(nLines, b.nCols);
-  for (size_t i = 1; i <= nLines; ++i)
-    for (size_t j = 1; j <= b.nCols; ++j) c(i, j) = productElement(b, i, j);
+  for (size_t i = 0; i < nLines; ++i)
+    for (size_t j = 0; j < b.nCols; ++j) c(i, j) = productElement(b, i, j);
   return c;
 }
 
 template<typename T>
 T Matrix<T>::productElement(const Matrix& b, size_t i, size_t j) const {
   T res = 0.0;
-  for (size_t k = 1; k <= nCols; ++k) res += (*this)(i, k) * b(k, j);
+  for (size_t k = 0; k < nCols; ++k) res += (*this)(i, k) * b(k, j);
   return res;
 }
 
@@ -560,12 +591,14 @@ void Matrix<T>::prodElemWise(const Matrix& b) const {
 
 template<typename T>
 Matrix<T> Matrix<T>::residualMatrix(size_t line, size_t col) const {
+  assert(line < nLines && col < nCols);
+  if (nLines == 0 || nCols == 0) return Matrix();
   Matrix m(nLines - 1, nCols - 1);
-  for (size_t curLine = 1, i = 1; i <= m.nLines; ++curLine, ++i) {
-    for (size_t curCol = 1, j = 1; j <= m.nCols; ++curCol, ++j) {
-      if (curLine == line) ++curLine;
-      if (curCol == col) ++curCol;
-      m(i, j) = (*this)(curLine, curCol);
+  for (size_t i = 0; i < m.nLines; ++i) {
+    for (size_t j = 0; j < m.nCols; ++j) {
+      const size_t sourceLine = i < line ? i : i + 1;
+      const size_t sourceCol = j < col ? j : j + 1;
+      m(i, j) = (*this)(sourceLine, sourceCol);
     }
   }
   return m;
@@ -576,8 +609,8 @@ Matrix<T> Matrix<T>::reshape(size_t new_nLines, size_t new_nCols) const {
   Matrix new_mat(new_nLines, new_nCols);
   size_t min_nLines = nLines < new_nLines ? nLines : new_nLines;
   size_t min_nCols = nCols < new_nCols ? nCols : new_nCols;
-  for (size_t i = 1; i <= min_nLines; ++i)
-    for (size_t j = 1; j <= min_nCols; ++j) new_mat(i, j) = (*this)(i, j);
+  for (size_t i = 0; i < min_nLines; ++i)
+    for (size_t j = 0; j < min_nCols; ++j) new_mat(i, j) = (*this)(i, j);
   return new_mat;
 }
 
